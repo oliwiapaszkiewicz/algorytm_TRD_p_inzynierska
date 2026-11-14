@@ -1,0 +1,37 @@
+P   M   PRE,POST  NETZ 0:proba.pnt
+  0 0     0, 6
+  1 0     1, 7
+  2 0     2, 8
+  3 0     4, 8
+  4 0     3, 5
+  5 0     8 6, 9 11
+  6 0     5 6, 10
+  7 0     7, 11
+  8 0     11, 12
+@
+place nr.             name capacity time
+       0: Place0                  65535    0
+       1: Place1                  65535    0
+       2: Place2                  65535    0
+       3: Place3                  65535    0
+       4: Place4                  65535    0
+       5: Place5                  65535    0
+       6: Place6                  65535    0
+       7: Place7                  65535    0
+       8: Place8                  65535    0
+@
+trans nr.             name priority time
+       0: Transition0                      0    0
+       1: Transition1                      0    0
+       2: Transition2                      0    0
+       3: Transition3                      0    0
+       4: Transition4                      0    0
+       5: Transition5                      0    0
+       6: Transition6                      0    0
+       7: Transition7                      0    0
+       8: Transition8                      0    0
+       9: Transition9                      0    0
+      10: Transition10                      0    0
+      11: Transition11                      0    0
+      12: Transition12                      0    0
+@
