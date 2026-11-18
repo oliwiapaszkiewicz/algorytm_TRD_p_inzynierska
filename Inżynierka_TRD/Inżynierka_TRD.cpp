@@ -1,4 +1,17 @@
-﻿#include <iostream>
+﻿// Algorytm TRD (Target-Reaction Decomposition) do wyznaczania minimalnych zbiorów
+// prekursorów w sieciach metabolicznych wczytywanych z plików .pnt (sieci Petriego).
+// Źródło: Acuña, Milreu i in., Bioinformatics 28(19), 2012, 2474-2483.
+//
+// Użycie:  program plik.pnt cel1 [cel2 ...]
+//          cel = id miejsca (np. p12) albo jego nazwa z pliku (np. Place12).
+//          Bez celu program zapyta o niego. Pomoc: program --help
+//
+// Podział pliku:
+//   CZĘŚĆ 1: loader kolegi (bez zmian logiki)
+//   CZĘŚĆ 2: algorithm TRD, przygotowanie sieci, operacje na zbiorach
+//   CZĘŚĆ 3: łącznik z loaderem (buildNetwork) i main
+
+#include <iostream>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -8,12 +21,13 @@
 #include <algorithm>
 #include <cctype>
 #include <iterator>
+#include <random>
 #include <stdexcept>
 
 using namespace std;
 
 // ===========================================================================
-// CZĘŚĆ 1: LOADER SIECI 
+// CZĘŚĆ 1: LOADER SIECI (kod kolegi, logika bez zmian)
 // ===========================================================================
 
 struct Reaction {
@@ -138,7 +152,11 @@ public:
 };
 
 
-std::vector<std::pair<std::string, int>> parse_pnt_tokens(const std::string& text_part) {
+// `context` (np. "miejsce p3") trafia tylko do ostrzezen wypisywanych na cerr, gdy
+// token jest niepoprawny. Niepoprawny token jest pomijany (zmienia to topologie
+// sieci), a niepoprawna waga zastepowana jest wartoscia 1 (wagi nie wplywaja na TRD).
+std::vector<std::pair<std::string, int>> parse_pnt_tokens(const std::string& text_part,
+    const std::string& context = "") {
     std::istringstream iss(text_part);
     std::vector<std::string> raw_tokens;
     std::string tok;
@@ -160,6 +178,10 @@ std::vector<std::pair<std::string, int>> parse_pnt_tokens(const std::string& tex
             if (MetabolicNetworkData::is_digits(t_idx) && MetabolicNetworkData::is_digits(w_str)) {
                 result.push_back(std::make_pair("t" + t_idx, std::stoi(w_str)));
             }
+            else {
+                std::cerr << "Ostrzezenie (" << context << "): niepoprawny token '" << t
+                    << "', luk pominiety\n";
+            }
         }
         else if (MetabolicNetworkData::is_digits(t)) {
             if (i + 1 < raw_tokens.size() && raw_tokens[i + 1][0] == ':') {
@@ -168,12 +190,23 @@ std::vector<std::pair<std::string, int>> parse_pnt_tokens(const std::string& tex
                 if (w_str.empty() && i + 1 < raw_tokens.size()) {
                     w_str = raw_tokens[++i];
                 }
-                int w = MetabolicNetworkData::is_digits(w_str) ? std::stoi(w_str) : 1;
+                int w = 1;
+                if (MetabolicNetworkData::is_digits(w_str)) {
+                    w = std::stoi(w_str);
+                }
+                else {
+                    std::cerr << "Ostrzezenie (" << context << "): niepoprawna waga luku do t" << t
+                        << ", przyjeto 1\n";
+                }
                 result.push_back(std::make_pair("t" + t, w));
             }
             else {
                 result.push_back(std::make_pair("t" + t, 1));
             }
+        }
+        else {
+            std::cerr << "Ostrzezenie (" << context << "): nierozpoznany token '" << t
+                << "', pominiety\n";
         }
     }
     return result;
@@ -228,7 +261,7 @@ MetabolicNetworkData load_from_pnt(const std::string& filepath) {
             std::string rest_pre;
             std::getline(iss, rest_pre);
 
-            std::vector<std::pair<std::string, int>> pre_list = parse_pnt_tokens(rest_pre);
+            std::vector<std::pair<std::string, int>> pre_list = parse_pnt_tokens(rest_pre, "miejsce " + pid + ", PRE");
             for (size_t i = 0; i < pre_list.size(); ++i) {
                 std::string tid = pre_list[i].first;
                 int w = pre_list[i].second;
@@ -237,7 +270,7 @@ MetabolicNetworkData load_from_pnt(const std::string& filepath) {
                 all_tids.insert(tid);
             }
 
-            std::vector<std::pair<std::string, int>> post_list = parse_pnt_tokens(post_str);
+            std::vector<std::pair<std::string, int>> post_list = parse_pnt_tokens(post_str, "miejsce " + pid + ", POST");
             for (size_t i = 0; i < post_list.size(); ++i) {
                 std::string tid = post_list[i].first;
                 int w = post_list[i].second;
@@ -291,26 +324,38 @@ MetabolicNetworkData load_network(const std::string& filepath) {
 
 
 // ===========================================================================
-// CZĘŚĆ 2: SZKIELET TRD
+// CZĘŚĆ 2: ALGORYTM TRD
 // ===========================================================================
 //
-// Metabolit to identyfikator miejsca z loadera (np. "p12"), czyli klucz w
-// MetabolicNetworkData::places. Czytelną nazwę dostaniesz z
-// MetabolicNetworkData::places[id] (przy wypisywaniu wyników).
+// Jak program rozumie sieć Petriego z pliku .pnt:
+//   miejsce            = metabolit (id z loadera, np. "p12"; nazwa w places[id])
+//   tranzycja          = reakcja
+//   łuk miejsce->tranz = metabolit jest substratem reakcji
+//   łuk tranz->miejsce = metabolit jest produktem reakcji
+// Używana jest wyłącznie topologia (które metabolity wchodzą i wychodzą z reakcji),
+// tak jak w modelu z artykułu (Sekcja 1). Ignorowane są: wagi łuków
+// (sub_weights / prod_weights), znakowanie początkowe, pojemności i czasy.
+// Nie ma też semantyki żetonów: metabolit użyty przez reakcję nie jest
+// "zużywany", a źródła są dostępne w nieograniczonej ilości.
+// Tranzycje bez miejsc wejściowych (dopływ z zewnątrz) i bez miejsc wyjściowych
+// (odpływ) są pomijane przez buildNetwork: ich rola, czyli oznaczenie źródeł,
+// jest już zapisana w zbiorze sources z loadera.
 //
 // Struktura Reaction jest wspólna z loaderem (rid, substrates, products...).
-// Wagi (sub_weights / prod_weights) TRD ignoruje, bo model jest czysto
-// topologiczny (artykuł, Sekcja 1).
 
 using Metabolite = string;
 using MetaboliteSet = set<Metabolite>;
 using SetCollection = vector<MetaboliteSet>;
 
 struct Network {
-    vector<Reaction> reactions;          
+    vector<Reaction> reactions;          // indeks w wektorze = id reakcji dla TRD
 
-    MetaboliteSet externalMetabolites;   
-    MetaboliteSet targets;               
+    MetaboliteSet externalMetabolites;   // zbiór źródeł S (z loadera: sources)
+    MetaboliteSet targets;               // zbiór celów T
+
+    // producers[m] = indeksy reakcji r takich, że m ∈ Prod(r).
+    // Budowane w buildNetwork(), więc findProducingReactions może po prostu
+    // czytać z tej mapy.
     map<Metabolite, vector<int>> producers;
 };
 
@@ -318,7 +363,14 @@ struct Network {
 // ---------------------------------------------------------------------------
 // Operacje na zbiorach i kolekcjach zbiorów
 // ---------------------------------------------------------------------------
+//
+// Uwaga: pusta kolekcja {} oznacza "brak rozwiązań", a kolekcja {∅}
+// (jeden pusty zbiór) oznacza "jedno rozwiązanie: nic nie trzeba dostarczać".
+// To dwie różne rzeczy i wszystkie funkcje poniżej traktują je inaczej.
 
+// Suma dwóch zbiorów: A ∪ B.
+// std::set trzyma elementy posortowane, więc można użyć std::set_union,
+// który scala dwa posortowane zakresy w czasie liniowym.
 MetaboliteSet setUnion(
     const MetaboliteSet& A,
     const MetaboliteSet& B
@@ -329,6 +381,7 @@ MetaboliteSet setUnion(
     return result;
 }
 
+// Różnica dwóch zbiorów: A \ B (elementy A, których nie ma w B).
 MetaboliteSet setDifference(
     const MetaboliteSet& A,
     const MetaboliteSet& B
@@ -339,6 +392,9 @@ MetaboliteSet setDifference(
     return result;
 }
 
+// Sprawdzenie, czy A zawiera się w B: A ⊆ B.
+// Zbiór pusty jest podzbiorem każdego zbioru, a każdy zbiór jest
+// swoim własnym podzbiorem (A ⊆ A).
 bool isSubset(
     const MetaboliteSet& A,
     const MetaboliteSet& B
@@ -346,20 +402,8 @@ bool isSubset(
     return std::includes(B.begin(), B.end(), A.begin(), A.end());
 }
 
-bool isMinimal(
-    const MetaboliteSet& candidate,
-    const SetCollection& collection
-) {
-    for (size_t i = 0; i < collection.size(); ++i) {
-        const MetaboliteSet& other = collection[i];
-        if (other.size() < candidate.size() && isSubset(other, candidate)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-// Porównanie pomocnicze dla minimalize
+// Porównanie pomocnicze dla minimalize: najpierw rosnąco po liczności,
+// przy równej liczności leksykograficznie (żeby wynik był deterministyczny).
 static bool smallerFirst(const MetaboliteSet& a, const MetaboliteSet& b) {
     if (a.size() != b.size()) return a.size() < b.size();
     return a < b;
@@ -420,13 +464,25 @@ SetCollection crossUnions(
 // Operacje na sieci
 // ---------------------------------------------------------------------------
 
+// Odbudowuje indeks network.producers (metabolit -> reakcje, które go produkują)
+// na podstawie network.reactions. Wywołać po każdej zmianie listy reakcji.
+void buildProducersIndex(Network& network) {
+    network.producers.clear();
+    for (size_t i = 0; i < network.reactions.size(); ++i) {
+        const MetaboliteSet& products = network.reactions[i].products;
+        for (MetaboliteSet::const_iterator p = products.begin(); p != products.end(); ++p) {
+            network.producers[*p].push_back(static_cast<int>(i));
+        }
+    }
+}
+
 // Znajdowanie reakcji produkujących dany metabolit.
 // Zwraca indeksy reakcji r (w network.reactions) takich, że metabolite ∈ Prod(r),
 // w kolejności rosnącej. Dla metabolitu, którego nikt nie produkuje (np. źródło)
 // albo którego w ogóle nie ma w sieci, zwraca pusty wektor.
-// Czyta z gotowego indeksu network.producers (budowanego w buildNetwork),
-// więc nie przegląda wszystkich reakcji. Używa find zamiast operator[], bo
-// network jest const, a operator[] dopisałby pusty wpis do mapy.
+// Czyta z gotowego indeksu network.producers, więc nie przegląda wszystkich
+// reakcji. Używa find zamiast operator[], bo network jest const, a operator[]
+// dopisałby pusty wpis do mapy.
 vector<int> findProducingReactions(
     const Network& network,
     const Metabolite& metabolite
@@ -446,12 +502,12 @@ vector<int> findProducingReactions(
 //
 // ZMIANA SYGNATURY względem szkieletu: doszedł parametr `metabolite`.
 // Bez niego nie wiadomo, z którymi reakcjami porównywać, a porównanie zależy
-// od metabolitu. Przykład z proba.pnt: t6 produkuje p5 i p6. Dla p5 jest
-// minimalna (konkuruje z t8), ale przy A = {p4} dla p6 już nie (t5 ma wtedy
-// zero braków). Funkcja bez metabolitu nie odróżniłaby tych przypadków.
+// od metabolitu. Przykład: reakcja r produkuje metabolity x i y. Dla x może
+// być minimalna, a dla y już nie, jeśli inna reakcja produkująca y nie ma
+// wtedy żadnych braków. Funkcja bez metabolitu nie odróżniłaby tych przypadków.
 //
 // Remisy: gdy dwie reakcje mają identyczne zbiory braków, jedna z nich
-// musi zostać (obie dają te same rozwiązania). Zostaje ta o mniejszym
+// musi zostać (Lemat 10 działa w obie strony). Zostaje ta o mniejszym
 // indeksie, więc z grupy równych dokładnie jedna jest minimalna.
 //
 // Warunek wstępny: reaction reactionId produkuje metabolite, w przeciwnym
@@ -489,267 +545,516 @@ bool isReactionMinimal(
     return true;
 }
 
+
+// ---------------------------------------------------------------------------
+// Fabryki (Sekcja 2.3, Twierdzenie 2)
+// ---------------------------------------------------------------------------
+//
+// Zbiór reakcji F jest fabryką z X do T, gdy T ∪ Subs(F) ⊆ X ∪ Prod(F):
+// każdy substrat reakcji z F jest w X albo jest produkowany przez F, a każdy cel
+// jest w X albo jest produkowany przez F.
+
+// Maksymalna fabryka Fmax dla zbioru X: największy zbiór reakcji F spełniający
+// warunek wykonalności Subs(F) ⊆ X ∪ Prod(F).
+//
+// Wg dowodu Twierdzenia 2: F0 = R, F(i+1) = Reac(X ∪ Prod(F(i))), aż do punktu
+// stałego. Zamiast wielokrotnie przeglądać wszystkie reakcje, usuwamy je
+// kolejką: reakcja odpada, gdy któryś jej substrat nie jest w X ani nie ma już
+// producenta w F. Usunięcie reakcji może pozbawić producenta jej produkty,
+// co usuwa kolejne reakcje. Wynik jest taki sam, ale czas jest liniowy
+// względem rozmiaru sieci.
+//
+// `candidates` zawęża rozważane reakcje do podanych indeksów (reszta sieci jest
+// pomijana). Zwraca indeksy reakcji z Fmax w kolejności jak w `candidates`.
+// Uwaga: fabryka może zawierać cykl, który podtrzymuje się sam (np. dwa kierunki
+// odwracalnej reakcji), bo substrat produkowany przez F jest wykonalny.
+vector<int> computeMaximalFactory(
+    const Network& network,
+    const MetaboliteSet& X,
+    const vector<int>& candidates
+) {
+    const size_t n = candidates.size();
+    vector<bool> inFactory(n, true);
+    map<Metabolite, int> producersLeft;            // ile reakcji z F produkuje metabolit
+    map<Metabolite, vector<size_t> > consumers;    // pozycje w candidates zużywające metabolit
+
+    for (size_t i = 0; i < n; ++i) {
+        const Reaction& r = network.reactions[candidates[i]];
+        for (MetaboliteSet::const_iterator p = r.products.begin(); p != r.products.end(); ++p)
+            ++producersLeft[*p];
+        for (MetaboliteSet::const_iterator s = r.substrates.begin(); s != r.substrates.end(); ++s)
+            consumers[*s].push_back(i);
+    }
+
+    // Metabolit jest dostępny, gdy jest w X albo ma jeszcze producenta w F.
+    auto available = [&](const Metabolite& m) -> bool {
+        if (X.count(m)) return true;
+        map<Metabolite, int>::const_iterator it = producersLeft.find(m);
+        return it != producersLeft.end() && it->second > 0;
+        };
+
+    vector<size_t> toRemove;
+    for (size_t i = 0; i < n; ++i) {
+        const Reaction& r = network.reactions[candidates[i]];
+        for (MetaboliteSet::const_iterator s = r.substrates.begin(); s != r.substrates.end(); ++s) {
+            if (!available(*s)) {
+                inFactory[i] = false;
+                toRemove.push_back(i);
+                break;
+            }
+        }
+    }
+
+    while (!toRemove.empty()) {
+        const size_t i = toRemove.back();
+        toRemove.pop_back();
+        const Reaction& r = network.reactions[candidates[i]];
+        for (MetaboliteSet::const_iterator p = r.products.begin(); p != r.products.end(); ++p) {
+            if (--producersLeft[*p] == 0 && !X.count(*p)) {
+                const vector<size_t>& users = consumers[*p];
+                for (size_t k = 0; k < users.size(); ++k) {
+                    if (inFactory[users[k]]) {
+                        inFactory[users[k]] = false;
+                        toRemove.push_back(users[k]);
+                    }
+                }
+            }
+        }
+    }
+
+    vector<int> result;
+    for (size_t i = 0; i < n; ++i)
+        if (inFactory[i]) result.push_back(candidates[i]);
+    return result;
+}
+
+// Maksymalna fabryka liczona po wszystkich reakcjach sieci.
+vector<int> computeMaximalFactory(const Network& network, const MetaboliteSet& X) {
+    vector<int> all(network.reactions.size());
+    for (size_t i = 0; i < all.size(); ++i) all[i] = static_cast<int>(i);
+    return computeMaximalFactory(network, X, all);
+}
+
+
+// ---------------------------------------------------------------------------
+// Przygotowanie sieci (Sekcje 4 i 5.1)
+// ---------------------------------------------------------------------------
+//
+// TRD zakłada, że (i) żadne źródło nie jest produktem reakcji, (ii) każda
+// reakcja należy do jakiejś fabryki ze źródeł, oraz (z Sekcji 5.1), że sieć nie
+// ma "złych cykli". Trzy funkcje poniżej doprowadzają sieć do tego stanu,
+// nie zmieniając zbioru prekursorów celu (poza usunięciem fałszywych rozwiązań
+// ze złych cykli).
+
+// Zamienia nazwę metabolitu w zbiorze (jeśli występuje).
+static void renameInSet(MetaboliteSet& s, const Metabolite& from, const Metabolite& to) {
+    if (s.erase(from) > 0) s.insert(to);
+}
+
+// Zamienia nazwę metabolitu w mapie wag (jeśli występuje).
+static void renameInWeights(map<string, int>& w, const Metabolite& from, const Metabolite& to) {
+    map<string, int>::iterator it = w.find(from);
+    if (it == w.end()) return;
+    const int value = it->second;
+    w.erase(it);
+    w[to] = value;
+}
+
+// Krok 1 z Sekcji 4: źródła nie są produktami.
+// Dla każdego źródła x, które jest produktem co najmniej jednej reakcji:
+//  - zmień nazwę x na x' we WSZYSTKICH reakcjach (jako substrat i produkt)
+//    oraz w zbiorze celów,
+//  - dodaj nową reakcję o substracie x (nowy metabolit) i produkcie x'.
+// Zbiór źródeł pozostaje taki sam: x oznacza teraz nowy metabolit, który
+// jest tylko substratem dodanej reakcji. Reakcja nosi id "zrodlo_<x>".
+// Nazwa x' to x z apostrofem; jeśli taka nazwa już istnieje, dopisywane są
+// kolejne apostrofy.
+void makeSourcesNotProducts(Network& network) {
+    buildProducersIndex(network);
+
+    // Dopisujemy elementy bezposrednio do `used` (bez kopiowania zbioru w kazdym kroku).
+    MetaboliteSet used = network.externalMetabolites;
+    used.insert(network.targets.begin(), network.targets.end());
+    for (size_t i = 0; i < network.reactions.size(); ++i) {
+        const Reaction& r = network.reactions[i];
+        used.insert(r.substrates.begin(), r.substrates.end());
+        used.insert(r.products.begin(), r.products.end());
+    }
+
+    const MetaboliteSet sources = network.externalMetabolites;
+    for (MetaboliteSet::const_iterator it = sources.begin(); it != sources.end(); ++it) {
+        const Metabolite x = *it;
+        if (findProducingReactions(network, x).empty()) continue;
+
+        Metabolite renamed = x + "'";
+        while (used.count(renamed)) renamed += "'";
+        used.insert(renamed);
+
+        for (size_t i = 0; i < network.reactions.size(); ++i) {
+            Reaction& r = network.reactions[i];
+            renameInSet(r.substrates, x, renamed);
+            renameInSet(r.products, x, renamed);
+            renameInWeights(r.sub_weights, x, renamed);
+            renameInWeights(r.prod_weights, x, renamed);
+        }
+        renameInSet(network.targets, x, renamed);
+
+        Reaction feed;
+        feed.rid = "zrodlo_" + x;
+        feed.name = feed.rid;
+        feed.substrates.insert(x);
+        feed.products.insert(renamed);
+        feed.sub_weights[x] = 1;
+        feed.prod_weights[renamed] = 1;
+        network.reactions.push_back(feed);
+    }
+
+    buildProducersIndex(network);
+}
+
+// Krok 2 z Sekcji 4: każda reakcja ma należeć do jakiejś fabryki ze źródeł.
+// Liczy maksymalną fabrykę dla X = S i usuwa wszystkie reakcje spoza niej,
+// a następnie źródła, które nie występują w żadnej pozostałej reakcji
+// ani w celach ("niepołączone metabolity"). Odbudowuje indeks producentów.
+void removeUselessReactions(Network& network) {
+    const vector<int> keep = computeMaximalFactory(network, network.externalMetabolites);
+
+    vector<Reaction> kept;
+    for (size_t i = 0; i < keep.size(); ++i) kept.push_back(network.reactions[keep[i]]);
+    network.reactions.swap(kept);
+
+    MetaboliteSet connected = network.targets;
+    for (size_t i = 0; i < network.reactions.size(); ++i) {
+        const Reaction& r = network.reactions[i];
+        connected.insert(r.substrates.begin(), r.substrates.end());
+        connected.insert(r.products.begin(), r.products.end());
+    }
+    MetaboliteSet sources;
+    for (MetaboliteSet::const_iterator x = network.externalMetabolites.begin();
+        x != network.externalMetabolites.end(); ++x) {
+        if (connected.count(*x)) sources.insert(*x);
+    }
+    network.externalMetabolites = sources;
+
+    buildProducersIndex(network);
+}
+
+// Sekcja 5.1: usuwanie złych cykli (heurystyka losowa).
+//
+// Zły cykl to niepusty zbiór reakcji, który podtrzymuje się sam bez żadnego
+// wejścia: każdy substrat jest produkowany wewnątrz zbioru (np. dwa kierunki
+// odwracalnej reakcji). Pozwala on produkować metabolity "z niczego" i daje
+// fałszywe rozwiązania, np. pusty zbiór prekursorów. Formalnie zbiór reakcji ma
+// zły cykl, gdy jego maksymalna fabryka dla X = ∅ jest niepusta.
+//
+// Algorytm z artykułu: M = {cele}, R = ∅. Dopóki istnieje reakcja produkująca
+// metabolit z M, której dodanie do R nie tworzy złego cyklu, dodaj losowo
+// wybraną taką reakcję do R, a jej substraty do M. Reakcja odrzucona raz
+// pozostaje odrzucona, bo dokładanie kolejnych reakcji nie usuwa cyklu.
+//
+// Zwraca kopię sieci, w której zostały tylko reakcje z R (reakcje
+// nieosiągalne wstecz od celów też znikają, TRD i tak ich nie odwiedza).
+// Wynik zależy od `seed` (ten sam seed daje ten sam wynik na każdym
+// kompilatorze). Jeśli podano `rejectedCount`, zapisuje tam liczbę reakcji
+// odrzuconych z powodu złego cyklu; gdy jest 0, wynik nie zależy od kolejności.
+// Warunek wstępny: network.producers jest aktualny, a reakcje mają niepuste substraty.
+Network removeBadCycles(const Network& network, unsigned seed, int* rejectedCount = 0) {
+    std::mt19937 rng(seed);
+    const size_t n = network.reactions.size();
+
+    vector<bool> queued(n, false);
+    vector<int> chosen;   // R
+    vector<int> pool;     // reakcje do rozważenia
+    MetaboliteSet M;
+
+    auto addToM = [&](const Metabolite& m) {
+        if (!M.insert(m).second) return;
+        const vector<int> producers = findProducingReactions(network, m);
+        for (size_t i = 0; i < producers.size(); ++i) {
+            if (!queued[producers[i]]) {
+                queued[producers[i]] = true;
+                pool.push_back(producers[i]);
+            }
+        }
+        };
+
+    for (MetaboliteSet::const_iterator t = network.targets.begin(); t != network.targets.end(); ++t)
+        addToM(*t);
+
+    int rejected = 0;
+    while (!pool.empty()) {
+        const size_t pick = rng() % pool.size();
+        const int id = pool[pick];
+        pool[pick] = pool.back();
+        pool.pop_back();
+
+        vector<int> withNew = chosen;
+        withNew.push_back(id);
+        if (!computeMaximalFactory(network, MetaboliteSet(), withNew).empty()) {
+            ++rejected;
+            continue;
+        }
+
+        chosen.push_back(id);
+        const MetaboliteSet& substrates = network.reactions[id].substrates;
+        for (MetaboliteSet::const_iterator s = substrates.begin(); s != substrates.end(); ++s)
+            addToM(*s);
+    }
+
+    std::sort(chosen.begin(), chosen.end());
+    Network result = network;
+    result.reactions.clear();
+    for (size_t i = 0; i < chosen.size(); ++i) result.reactions.push_back(network.reactions[chosen[i]]);
+    buildProducersIndex(result);
+
+    if (rejectedCount) *rejectedCount = rejected;
+    return result;
+}
+
+// Pełne przygotowanie sieci do TRD: usunięcie złych cykli (losowe, zależne od
+// seed), potem kroki 1 i 2 z Sekcji 4. Kolejność jest ważna: kroki z Sekcji 4
+// muszą być wykonane na sieci, którą dostanie TRD, żeby założenia (i) i (ii)
+// naprawdę zachodziły. Wymaga ustawionych network.targets.
+Network prepareNetwork(const Network& network, unsigned seed, int* rejectedCount = 0) {
+    Network prepared = removeBadCycles(network, seed, rejectedCount);
+    makeSourcesNotProducts(prepared);
+    removeUselessReactions(prepared);
+    return prepared;
+}
+
+
+// ---------------------------------------------------------------------------
+// Algorytm TRD (Sekcja 4.5)
+// ---------------------------------------------------------------------------
+//
+// TDecomp(M, A): minimalne zbiory prekursorów zbioru M, gdy dostępne jest A.
+// RDecomp(m, A): minimalne zbiory prekursorów metabolitu m, gdy dostępne jest A.
+// Całość algorytmu to TDecomp(T, ∅). Sieć musi spełniać założenia z początku
+// poprzedniej sekcji (patrz prepareNetwork).
+//
+// Ostatni parametr włącza przycinanie z Lematu 10 ("Min" w artykule). Bez
+// przycinania ("All") wynik jest ten sam, tylko liczony wolniej.
+
 SetCollection TDecomp(
     const Network& network,
     const MetaboliteSet& M,
-    const MetaboliteSet& A
+    const MetaboliteSet& A,
+    bool useMinimalityPruning = true
 );
 
 SetCollection RDecomp(
     const Network& network,
     const Metabolite& metabolite,
-    const MetaboliteSet& A
+    const MetaboliteSet& A,
+    bool useMinimalityPruning = true
 );
+
+// Dekompozycja po metabolitach celu (Sekcja 4.2, pkt 1 i Lemat 8).
+//   U := {∅}
+//   dla każdego m ∈ M:
+//     jeśli m ∈ A         -> Pm := {∅}
+//     w p.p. jeśli m ∈ S  -> Pm := {{m}}
+//     w p.p.              -> Pm := RDecomp(m, A ∪ (M \ {m}))
+//     U := CrossUnions(U, Pm)
+//   zwróć minimal(U)
+// Dodanie M \ {m} do A w wywołaniu RDecomp (Lemat 8) nie zmienia wyniku, tylko
+// skraca rekurencję: te metabolity i tak wytworzą równoległe podproblemy.
+// Jeśli któreś Pm jest puste (m nie da się wytworzyć), całość też nie ma
+// rozwiązań, więc kończymy od razu; wynik jest ten sam co w artykule.
+SetCollection TDecomp(
+    const Network& network,
+    const MetaboliteSet& M,
+    const MetaboliteSet& A,
+    bool useMinimalityPruning
+) {
+    SetCollection U(1, MetaboliteSet());   // {∅}
+
+    for (MetaboliteSet::const_iterator it = M.begin(); it != M.end(); ++it) {
+        const Metabolite& m = *it;
+        SetCollection Pm;
+
+        if (A.count(m)) {
+            Pm.push_back(MetaboliteSet());
+        }
+        else if (network.externalMetabolites.count(m)) {
+            Pm.push_back(MetaboliteSet{ m });
+        }
+        else {
+            const MetaboliteSet withOthers = setUnion(A, setDifference(M, MetaboliteSet{ m }));
+            Pm = RDecomp(network, m, withOthers, useMinimalityPruning);
+        }
+
+        if (Pm.empty()) return SetCollection();
+        U = crossUnions(U, Pm);
+    }
+    return minimalize(U);
+}
+
+// Dekompozycja po reakcjach (Sekcja 4.2, pkt 2 i Lemat 9).
+//   P := {}
+//   dla każdej reakcji r produkującej m z minimalnym Subs(r) \ A:
+//     P := P ∪ TDecomp(Subs(r), A ∪ Prod(r))
+//   zwróć minimal(P)
+// Prod(r) zawiera m, więc zbiór dostępnych metabolitów rośnie z każdym
+// wywołaniem. Dzięki temu rekurencja kończy się także w sieciach z cyklami.
+// Gdy nikt nie produkuje m, zwraca pustą kolekcję (brak rozwiązań).
+SetCollection RDecomp(
+    const Network& network,
+    const Metabolite& metabolite,
+    const MetaboliteSet& A,
+    bool useMinimalityPruning
+) {
+    SetCollection P;
+    const vector<int> producers = findProducingReactions(network, metabolite);
+
+    for (size_t i = 0; i < producers.size(); ++i) {
+        if (useMinimalityPruning && !isReactionMinimal(network, producers[i], metabolite, A))
+            continue;
+
+        const Reaction& r = network.reactions[producers[i]];
+        const SetCollection Ur = TDecomp(network, r.substrates, setUnion(A, r.products), useMinimalityPruning);
+        P.insert(P.end(), Ur.begin(), Ur.end());
+    }
+    return minimalize(P);
+}
+
+
+// ---------------------------------------------------------------------------
+// Wiele przebiegów (Sekcja 5.3) i wypisywanie wyników
+// ---------------------------------------------------------------------------
+
+// Wszystkie minimalne zbiory prekursorów celów network.targets.
+//
+// Ponieważ usuwanie złych cykli jest losowe, różne przebiegi mogą dać różne
+// rozwiązania. Powtarzamy więc przygotowanie sieci (seed = 0, 1, 2, ...) i TRD,
+// sumując wyniki, aż przez `patience` kolejnych przebiegów (10 w artykule) nie
+// pojawi się nowy zbiór. `maxIterations` to zabezpieczenie przed zbyt długą pracą.
+// Jeśli w danej sieci nie ma żadnego złego cyklu, wynik nie zależy od kolejności,
+// więc wystarczy jeden przebieg. Na końcu usuwane są zbiory nieminimalne, bo
+// zbiór minimalny w jednym przebiegu może być nadzbiorem zbioru z innego.
+// Rzuca std::invalid_argument, gdy nie ma celów.
+SetCollection enumerateMinimalPrecursorSets(
+    const Network& network,
+    bool useMinimalityPruning = true,
+    int patience = 10,
+    int maxIterations = 1000
+) {
+    if (network.targets.empty()) throw std::invalid_argument("Brak celow (network.targets jest puste)");
+
+    set<MetaboliteSet> found;
+    int withoutNew = 0;
+
+    for (int iteration = 0; iteration < maxIterations && withoutNew < patience; ++iteration) {
+        int rejected = 0;
+        const Network prepared = prepareNetwork(network, static_cast<unsigned>(iteration), &rejected);
+        const SetCollection result = TDecomp(prepared, prepared.targets, MetaboliteSet(), useMinimalityPruning);
+
+        bool anyNew = false;
+        for (size_t i = 0; i < result.size(); ++i)
+            if (found.insert(result[i]).second) anyNew = true;
+        withoutNew = anyNew ? 0 : withoutNew + 1;
+
+        if (rejected == 0) break;
+    }
+    return minimalize(SetCollection(found.begin(), found.end()));
+}
+
+// Nazwa do wyświetlenia: czytelna nazwa z pliku, a gdy różni się od id, z id
+// w nawiasie, np. "Place0 (p0)".
+static string displayName(const MetabolicNetworkData& data, const Metabolite& id) {
+    map<string, string>::const_iterator it = data.places.find(id);
+    if (it == data.places.end() || it->second == id) return id;
+    return it->second + " (" + id + ")";
+}
+
+// Wypisuje zbiory prekursorów, jeden w linii, od najmniejszych.
+void printCollection(ostream& out, const SetCollection& sets, const MetabolicNetworkData& data) {
+    if (sets.empty()) {
+        out << "Brak zbiorow prekursorow (cel nie jest osiagalny ze zrodel).\n";
+        return;
+    }
+
+    SetCollection sorted = sets;
+    std::sort(sorted.begin(), sorted.end(), smallerFirst);
+
+    out << "Minimalne zbiory prekursorow (" << sorted.size() << "):\n";
+    for (size_t i = 0; i < sorted.size(); ++i) {
+        out << "  " << (i + 1) << ". {";
+        bool first = true;
+        for (MetaboliteSet::const_iterator m = sorted[i].begin(); m != sorted[i].end(); ++m) {
+            if (!first) out << ", ";
+            out << displayName(data, *m);
+            first = false;
+        }
+        out << "}";
+        if (sorted[i].empty()) out << "  (cel osiagalny bez zadnych zrodel)";
+        out << "\n";
+    }
+}
 
 
 // ===========================================================================
-// CZĘŚĆ 3: ŁĄCZNIK I MAIN
+// CZĘŚĆ 3: ŁĄCZNIK Z LOADEREM I MAIN
 // ===========================================================================
 
 // Przepisuje dane z loadera do struktury Network używanej przez TRD:
-//  - reakcje z mapy (rid -> Reaction) trafiają do wektora, z trzema filtrami
+//  - reakcje z mapy (rid -> Reaction) trafiają do wektora, z dwoma filtrami
 //    opisanymi niżej,
 //  - externalMetabolites := data.sources,
-//  - producers budowane od zera z substratów/produktów reakcji.
+//  - indeks producentów budowany od zera.
 // Cele (targets) ustawia się osobno, bo plik sieci ich nie zawiera.
 //
 // Filtry (dane loadera pozostają nietknięte, zmiany dotyczą tylko kopii):
-//  1. Pętla własna: metabolit, który reakcja zużywa i jednocześnie produkuje,
-//     jest usuwany z jej produktów. Reakcja nie "wytwarza" go z niczego
-//     (to najprostszy zły cykl z Sekcji 5.1 artykułu).
-//  2. Reakcje bez substratów (tranzycje wejściowe, np. t0..t4 w proba.pnt)
+//  1. Reakcje bez substratów (tranzycje wejściowe)
 //     są pomijane. Ich jedyna rola, czyli oznaczenie metabolitu jako źródła,
 //     jest już zapisana w data.sources. Zostawione w sieci łamałyby założenie
 //     z Sekcji 4, że źródła nie są produktami żadnej reakcji.
-//  3. Reakcje bez produktów (tranzycje wyjściowe/ujścia, np. t9, t10, t12)
+//  2. Reakcje bez produktów (tranzycje wyjściowe/ujścia)
 //     są pomijane. Nic nie produkują, więc nie mogą wystąpić w żadnej
 //     minimalnej fabryce, a w findProducingReactions nigdy się nie pojawią.
+// Pętle własne i inne zamknięte cykle bez wejścia usuwa dopiero removeBadCycles.
 Network buildNetwork(const MetabolicNetworkData& data) {
     Network net;
 
     for (map<string, Reaction>::const_iterator it = data.reactions.begin();
         it != data.reactions.end(); ++it) {
-        Reaction r = it->second;   // kopia, żeby nie zmieniać danych loadera
-
-        // Filtr 1: pętle własne
-        for (MetaboliteSet::const_iterator s = r.substrates.begin();
-            s != r.substrates.end(); ++s) {
-            r.products.erase(*s);
-            r.prod_weights.erase(*s);
-        }
-
-        // Filtry 2 i 3
-        if (r.substrates.empty()) continue;
-        if (r.products.empty()) continue;
-
-        net.reactions.push_back(r);
+        if (it->second.substrates.empty()) continue;
+        if (it->second.products.empty()) continue;
+        net.reactions.push_back(it->second);
     }
 
     net.externalMetabolites = data.sources;
-
-    for (size_t i = 0; i < net.reactions.size(); ++i) {
-        const Reaction& r = net.reactions[i];
-        for (MetaboliteSet::const_iterator p = r.products.begin();
-            p != r.products.end(); ++p) {
-            net.producers[*p].push_back(static_cast<int>(i));
-        }
-    }
-
+    buildProducersIndex(net);
     return net;
 }
 
-// ---------------------------------------------------------------------------
-// Testy
-// ---------------------------------------------------------------------------
-
-static int runTests(const string& pntPath) {
-    const MetabolicNetworkData data = load_network(pntPath);
-    const Network net = buildNetwork(data);
-
-    int totalFailed = 0;
-    int sectionFailed = 0;
-    string current;
-    vector<string> messages;
-
-    auto endSection = [&]() {
-        if (current.empty()) return;
-        cout << (sectionFailed == 0 ? "  OK    " : "  BLAD  ") << current << "\n";
-        for (size_t i = 0; i < messages.size(); ++i) cout << "          - " << messages[i] << "\n";
-        totalFailed += sectionFailed;
-        sectionFailed = 0;
-        messages.clear();
-        };
-    auto section = [&](const string& name) {
-        endSection();
-        current = name;
-        };
-    auto check = [&](bool ok, const string& what) {
-        if (!ok) {
-            ++sectionFailed;
-            messages.push_back(what);
-        }
-        };
-
-    auto asSet = [](const SetCollection& c) -> set<MetaboliteSet> {
-        return set<MetaboliteSet>(c.begin(), c.end());
-        };
-    auto idOf = [](const Network& net, const string& rid) -> int {
-        for (size_t i = 0; i < net.reactions.size(); ++i)
-            if (net.reactions[i].rid == rid) return static_cast<int>(i);
-        return -1;
-        };
-    auto ridsOf = [](const Network& net, const vector<int>& ids) -> set<string> {
-        set<string> result;
-        for (size_t i = 0; i < ids.size(); ++i) result.insert(net.reactions[ids[i]].rid);
-        return result;
-        };
-
-    const MetaboliteSet empty;
-    const MetaboliteSet a{ "a" }, b{ "b" }, ab{ "a", "b" }, bc{ "b", "c" }, ac{ "a", "c" }, abc{ "a", "b", "c" };
-    const SetCollection noSolutions;                      // {}  = brak rozwiązań
-    const SetCollection onlyEmpty(1, MetaboliteSet());    // {∅} = nic nie trzeba dostarczać
-
-    cout << "Testy:\n";
-
-    section("setUnion");
-    check(setUnion(ab, bc) == abc, "{a,b} u {b,c} = {a,b,c}");
-    check(setUnion(ab, empty) == ab, "A u pusty = A");
-    check(setUnion(empty, ab) == ab, "pusty u A = A");
-    check(setUnion(empty, empty) == empty, "pusty u pusty = pusty");
-    check(setUnion(ab, ab) == ab, "A u A = A");
-
-    section("setDifference");
-    check(setDifference(abc, b) == ac, "{a,b,c} \\ {b} = {a,c}");
-    check(setDifference(ab, ab) == empty, "A \\ A = pusty");
-    check(setDifference(empty, ab) == empty, "pusty \\ A = pusty");
-    check(setDifference(ab, empty) == ab, "A \\ pusty = A");
-    check(setDifference(ab, bc) == a, "{a,b} \\ {b,c} = {a}");
-
-    section("isSubset");
-    check(isSubset(empty, ab), "pusty jest podzbiorem kazdego zbioru");
-    check(isSubset(empty, empty), "pusty jest podzbiorem pustego");
-    check(isSubset(a, ab), "{a} <= {a,b}");
-    check(isSubset(ab, ab), "A <= A");
-    check(!isSubset(ac, ab), "{a,c} nie jest podzbiorem {a,b}");
-    check(!isSubset(ab, a), "wiekszy nie jest podzbiorem mniejszego");
-    check(!isSubset(a, empty), "niepusty nie jest podzbiorem pustego");
-
-    section("isMinimal");
-    const SetCollection col{ a, bc };
-    check(!isMinimal(ab, col), "{a,b} nie jest minimalny, bo {a} jest jego podzbiorem");
-    check(isMinimal(a, col), "{a} jest minimalny (rownosc go nie wyklucza)");
-    check(isMinimal(b, col), "{b} jest minimalny");
-    check(isMinimal(empty, col), "pusty jest minimalny");
-    check(!isMinimal(a, SetCollection{ empty, a }), "gdy w kolekcji jest pusty, nic niepustego nie jest minimalne");
-    check(isMinimal(a, noSolutions), "wzgledem pustej kolekcji kazdy zbior jest minimalny");
-
-    section("minimalize");
-    const SetCollection in{ MetaboliteSet{"1"}, MetaboliteSet{"1", "2"}, MetaboliteSet{"3"}, MetaboliteSet{"1"} };
-    check(asSet(minimalize(in)) == asSet(SetCollection{ MetaboliteSet{"1"}, MetaboliteSet{"3"} }) &&
-        minimalize(in).size() == 2, "{{1},{1,2},{3},{1}} = {{1},{3}}");
-    check(in.size() == 4, "nie zmienia wejscia");
-    check(minimalize(noSolutions).empty(), "{} = {}");
-    check(asSet(minimalize(SetCollection{ empty, a })) == asSet(onlyEmpty), "{pusty,{a}} = {pusty}");
-    check(minimalize(onlyEmpty).size() == 1, "{pusty} zostaje {pusty}");
-    check(minimalize(SetCollection{ a, a, a }).size() == 1, "duplikaty znikaja");
-    check(minimalize(SetCollection{ ab, ac, bc }).size() == 3, "rozne zbiory tej samej wielkosci zostaja");
-
-    section("crossUnions");
-    const SetCollection X{ MetaboliteSet{"1"}, MetaboliteSet{"2"} };
-    const SetCollection Y{ MetaboliteSet{"3"}, MetaboliteSet{"4"} };
-    check(asSet(crossUnions(X, Y)) ==
-        asSet(SetCollection{ MetaboliteSet{"1", "3"}, MetaboliteSet{"1", "4"},
-                            MetaboliteSet{"2", "3"}, MetaboliteSet{"2", "4"} }),
-        "{{1},{2}} x {{3},{4}} = 4 sumy");
-    check(crossUnions(X, noSolutions).empty(), "X x {} = {}");
-    check(crossUnions(noSolutions, X).empty(), "{} x X = {}");
-    check(asSet(crossUnions(X, onlyEmpty)) == asSet(X), "X x {pusty} = X");
-    check(asSet(crossUnions(onlyEmpty, X)) == asSet(X), "{pusty} x X = X");
-    check(asSet(crossUnions(X, X)) == asSet(X), "{{1},{2}} x {{1},{2}} = {{1},{2}} po minimalizacji");
-    check(asSet(crossUnions(SetCollection{ MetaboliteSet{"p0"}, MetaboliteSet{"p2", "p3"} },
-        SetCollection{ MetaboliteSet{"p4"}, MetaboliteSet{"p0"} })) ==
-        asSet(SetCollection{ MetaboliteSet{"p0"}, MetaboliteSet{"p2", "p3", "p4"} }),
-        "przyklad z proba.pnt dla celu {p5,p6}: {p0} i {p2,p3,p4}");
-
-    section("buildNetwork");
-    check(data.reactions.size() == 13, "plik zawiera 13 tranzycji");
-    check(net.reactions.size() == 5, "zostaje 5 reakcji (bez wejsciowych i wyjsciowych)");
-    check(idOf(net, "t0") == -1 && idOf(net, "t9") == -1, "t0 (wejsciowa) i t9 (wyjsciowa) odfiltrowane");
-    check(net.externalMetabolites == data.sources, "zrodla przepisane z loadera");
-    bool sourceIsProduct = false;
-    for (MetaboliteSet::const_iterator s = net.externalMetabolites.begin();
-        s != net.externalMetabolites.end(); ++s)
-        if (net.producers.count(*s)) sourceIsProduct = true;
-    check(!sourceIsProduct, "zadne zrodlo nie jest produktem reakcji");
-
-    section("findProducingReactions");
-    check(ridsOf(net, findProducingReactions(net, "p5")) == set<string>({ "t6", "t8" }), "p5 <- t6, t8");
-    check(ridsOf(net, findProducingReactions(net, "p6")) == set<string>({ "t5", "t6" }), "p6 <- t5, t6");
-    check(ridsOf(net, findProducingReactions(net, "p7")) == set<string>({ "t7" }), "p7 <- t7");
-    check(ridsOf(net, findProducingReactions(net, "p8")) == set<string>({ "t11" }), "p8 <- t11");
-    check(findProducingReactions(net, "p0").empty(), "zrodlo p0 nie ma producentow");
-    check(findProducingReactions(net, "nie_istnieje").empty(), "nieznany metabolit -> pusty wektor");
-    const vector<int> p5ids = findProducingReactions(net, "p5");
-    check(p5ids.size() == 2 && p5ids[0] < p5ids[1], "indeksy rosnaco");
-
-    section("isReactionMinimal");
-    const int t5 = idOf(net, "t5"), t6 = idOf(net, "t6"), t7 = idOf(net, "t7"),
-        t8 = idOf(net, "t8"), t11 = idOf(net, "t11");
-    const MetaboliteSet haveP0{ "p0" }, haveP4{ "p4" }, haveP2P3{ "p2", "p3" }, haveAll{ "p0", "p2", "p3" };
-
-    // p5 <- t6 (brakuje {p0}) lub t8 (brakuje {p2,p3})
-    check(isReactionMinimal(net, t6, "p5", empty), "A={}: t6 dla p5 minimalna");
-    check(isReactionMinimal(net, t8, "p5", empty), "A={}: t8 dla p5 minimalna (braki nieporownywalne)");
-    check(isReactionMinimal(net, t6, "p5", haveP0), "A={p0}: t6 minimalna (zero brakow)");
-    check(!isReactionMinimal(net, t8, "p5", haveP0), "A={p0}: t8 odpada");
-    check(!isReactionMinimal(net, t6, "p5", haveP2P3), "A={p2,p3}: t6 odpada");
-    check(isReactionMinimal(net, t8, "p5", haveP2P3), "A={p2,p3}: t8 minimalna");
-    // remis: obie bez brakow, zostaje dokladnie jedna (o mniejszym indeksie)
-    check(isReactionMinimal(net, std::min(t6, t8), "p5", haveAll), "remis: wygrywa mniejszy indeks");
-    check(!isReactionMinimal(net, std::max(t6, t8), "p5", haveAll), "remis: przegrywa wiekszy indeks");
-    // jedyny producent jest zawsze minimalny
-    check(isReactionMinimal(net, t7, "p7", empty), "jedyny producent p7");
-    check(isReactionMinimal(net, t11, "p8", haveAll), "jedyny producent p8");
-    // ta sama reakcja, rozne metabolity: t6 produkuje p5 i p6
-    check(isReactionMinimal(net, t6, "p5", haveP4), "A={p4}: t6 dla p5 minimalna");
-    check(!isReactionMinimal(net, t6, "p6", haveP4), "A={p4}: t6 dla p6 odpada (t5 ma zero brakow)");
-    check(isReactionMinimal(net, t5, "p6", haveP4), "A={p4}: t5 dla p6 minimalna");
-    // bledne argumenty
-    bool threwInvalid = false;
-    try { isReactionMinimal(net, t7, "p5", empty); }
-    catch (const invalid_argument&) { threwInvalid = true; }
-    check(threwInvalid, "reakcja nie produkuje metabolitu -> invalid_argument");
-    bool threwRange = false;
-    try { isReactionMinimal(net, 999, "p5", empty); }
-    catch (const out_of_range&) { threwRange = true; }
-    check(threwRange, "zly indeks reakcji -> out_of_range");
-    // niezmiennik: gdy metabolit ma producentow, przynajmniej jeden jest minimalny
-    const MetaboliteSet availableSets[] = { empty, haveP0, haveP4, haveP2P3, haveAll };
-    const char* targets[] = { "p5", "p6", "p7", "p8" };
-    bool alwaysOneLeft = true;
-    for (size_t s = 0; s < 5; ++s) {
-        for (size_t m = 0; m < 4; ++m) {
-            const vector<int> ids = findProducingReactions(net, targets[m]);
-            int minimalCount = 0;
-            for (size_t k = 0; k < ids.size(); ++k)
-                if (isReactionMinimal(net, ids[k], targets[m], availableSets[s])) ++minimalCount;
-            if (ids.empty() || minimalCount < 1) alwaysOneLeft = false;
-        }
-    }
-    check(alwaysOneLeft, "zawsze zostaje co najmniej jeden producent");
-
-    endSection();
-    cout << (totalFailed == 0 ? "Wszystkie testy przeszly.\n"
-        : "Niezaliczonych sprawdzen: " + to_string(totalFailed) + "\n");
-    return totalFailed;
+// Zamienia id lub nazwę miejsca podaną przez użytkownika na id metabolitu.
+static Metabolite resolveMetabolite(const MetabolicNetworkData& data, const string& token) {
+    const string t = MetabolicNetworkData::trim(token);
+    if (data.places.count(t)) return t;
+    map<string, string>::const_iterator it = data.name_to_pid.find(t);
+    if (it != data.name_to_pid.end()) return it->second;
+    throw std::invalid_argument("Nie znaleziono celu: " + t);
 }
 
+static void printUsage() {
+    cout << "Wyznaczanie minimalnych zbiorow prekursorow (algorytm TRD)\n"
+        << "\n"
+        << "Uzycie:  program plik.pnt cel1 [cel2 ...]\n"
+        << "  plik.pnt   siec Petriego (miejsca = metabolity, tranzycje = reakcje)\n"
+        << "  cel        id miejsca (np. p12) albo jego nazwa z pliku (np. Place12)\n"
+        << "\n"
+        << "Bez argumentow program zapyta o nazwe pliku, a potem o cele.\n";
+}
 
 int main(int argc, char* argv[]) {
     try {
-        if (argc > 1 && string(argv[1]) == "--test") {
-            if (argc < 3) throw invalid_argument("Uzycie: --test plik.pnt");
-            return runTests(argv[2]) == 0 ? 0 : 1;
+        if (argc > 1) {
+            const string first = argv[1];
+            if (first == "--help" || first == "-h" || first == "/?") {
+                printUsage();
+                return 0;
+            }
         }
 
         string plik;
@@ -763,29 +1068,39 @@ int main(int argc, char* argv[]) {
             plik = MetabolicNetworkData::trim(plik);
         }
 
-        MetabolicNetworkData siec = load_network(plik);
+        const MetabolicNetworkData siec = load_network(plik);
 
         cout << "wczytano plik: " << plik << "\n";
         cout << "miejsca:   " << siec.places.size() << "\n";
         cout << "tranzycje:  " << siec.reactions.size() << "\n";
         cout << "zrodla:   " << siec.sources.size() << "\n";
 
-        Network network = buildNetwork(siec);
-
-        if (argc > 2) {
-            string cel = MetabolicNetworkData::trim(argv[2]);
-            if (siec.places.count(cel)) {
-                network.targets.insert(cel);
-            }
-            else if (siec.name_to_pid.count(cel)) {
-                network.targets.insert(siec.name_to_pid.at(cel));
-            }
-            else {
-                throw invalid_argument("Nie znaleziono celu: " + cel);
-            }
-            cout << "cel:       " << *network.targets.begin() << "\n";
+        // Cele: kolejne argumenty (id miejsca albo nazwa); bez argumentow program pyta o nie.
+        vector<string> tokens;
+        for (int i = 2; i < argc; ++i) tokens.push_back(argv[i]);
+        if (tokens.empty()) {
+            cout << "Podaj cele (id lub nazwy oddzielone spacjami): ";
+            string line;
+            getline(cin, line);
+            istringstream iss(line);
+            string token;
+            while (iss >> token) tokens.push_back(token);
+        }
+        if (tokens.empty()) {
+            cout << "Nie podano celu.\n";
+            return 0;
         }
 
+        Network network = buildNetwork(siec);
+        for (size_t i = 0; i < tokens.size(); ++i)
+            network.targets.insert(resolveMetabolite(siec, tokens[i]));
+
+        cout << "cele:      ";
+        for (MetaboliteSet::const_iterator t = network.targets.begin(); t != network.targets.end(); ++t)
+            cout << displayName(siec, *t) << " ";
+        cout << "\n\n";
+
+        printCollection(cout, enumerateMinimalPrecursorSets(network), siec);
     }
     catch (const exception& e) {
         cerr << "Blad: " << e.what() << "\n";

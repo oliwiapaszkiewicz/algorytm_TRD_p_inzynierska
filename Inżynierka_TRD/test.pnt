@@ -1,0 +1,399 @@
+P   M   PRE,POST  NETZ 0:test.pnt
+  0 0     8: 12 13 17, 0
+  1 0     12, 0: 3 9
+  2 0     0: 36, 1
+  3 0     1: 36, 2 3
+  4 0     2 16, 7: 2 13 143
+  5 0     3 15, 6: 2 17 145
+  6 0     4, 2 6 145
+  7 0     5, 3 7 143
+  8 0     6 7 143 145, 15 16 43 55 67: 5 68: 5 75: 5 101: 5 113: 5 124: 5 131: 5 162 153: 5 149: 5 157: 5
+ 9 0     9, 10
+ 10 0     11, 9
+ 11 0     27 30 31 32 42 146, 12
+ 12 0     14, 13: 3 140 15: 3 142
+ 13 0     18, 17 16
+ 14 0     21, 19
+ 15 0     22, 19
+ 16 0     19, 20
+ 17 0     23, 20: 3 147
+ 18 0     20, 30 31
+ 19 0     24, 25
+ 20 0     26, 25
+ 21 0     25, 27 32
+ 22 0     28, 30 27 42 146
+ 23 0     29, 31 32
+ 24 0     33, 34
+ 25 0     35, 34
+ 26 0     34, 36
+ 27 0     37, 36
+ 28 0     36, 38
+ 29 0     39, 38
+ 30 0     38, 41
+ 31 0     40, 41
+ 32 0     41, 42 139
+ 33 0     81, 43
+ 34 0     43, 45
+ 35 0     45, 44
+ 36 0     83, 44
+ 37 0     44, 46 49
+ 38 0     82, 45
+ 39 0     84, 46
+ 40 0     46, 85
+ 41 0     46, 47 54
+ 42 0     47, 48
+ 43 0     86, 49
+ 44 0     49 164, 50: 5 53: 5 147
+ 45 0     88, 50
+ 46 0     50, 51
+ 47 0     89, 51
+ 48 0     51, 52
+ 49 0     87, 53
+ 50 0     53, 74
+ 51 0     90, 55 56: 3 59: 3 63: 3
+ 52 0     55, 57 61 66
+ 53 0     99, 56 57
+ 54 0     56, 65
+ 55 0     92, 59 66
+ 56 0     59, 60
+ 57 0     91, 61 63
+ 58 0     61, 62
+ 59 0     63, 64
+ 60 0     66, 73
+ 61 0     94 107, 68 69: 3
+ 62 0     93 107, 67 70: 3
+ 63 0     67, 71
+ 64 0     68, 72
+ 65 0     95, 70 69 71 72
+ 66 0     96, 76: 3 75
+ 67 0     97, 76
+ 68 0     76, 77
+ 69 0     75, 78
+ 70 0     78, 79
+ 71 0     79, 80
+ 72 0     98, 79 102 132
+ 73 0     57, 58
+ 74 0     100, 101 107: 3 22: 3
+ 75 0     101, 102
+ 76 0     107, 105
+ 77 0     102, 103
+ 78 0     103, 104 106 111
+ 79 0     107, 108
+ 80 0     107, 109
+ 81 0     107, 110
+ 82 0     113, 114
+ 83 0     112, 113
+ 84 0     115, 114 117: 3
+ 85 0     114, 116
+ 86 0     118, 117 121: 3 120: 3
+ 87 0     117, 119
+ 88 0     121, 122
+ 89 0     120, 123
+ 90 0     125, 124
+ 91 0     124, 128
+ 92 0     126, 128 127: 3
+ 93 0     128, 129
+ 94 0     130, 139
+ 95 0     131, 132
+ 96 0     132, 133
+ 97 0     135, 134
+ 98 0     134, 136
+99 0     137, 136
+100 0     136, 138
+101 0     139, 131 134: 3
+102 0     141, 140 142
+103 0     144, 143 145
+104 0     148, 149
+105 0     149, 150
+106 0     150, 151
+107 0     152, 153 155: 3
+108 0     153, 154
+109 0     154, 156
+110 0     158, 157 160: 3
+111 0     157, 159
+112 0     69 70, 161
+113 0     163, 162 164
+@
+place nr.             name capacity time
+       0: AKT                  65535    0
+       1: PIP3                  65535    0
+       2: AKT-PIP3                  65535    0
+       3: AKT_at_the_membrane                  65535    0
+       4: Thr308_Ph_AKT                  65535    0
+       5: Ser473_Ph_AKT                  65535    0
+       6: PDK1                  65535    0
+       7: mTORC2                  65535    0
+       8: Active_AKT                  65535    0
+      9: PIP2                  65535    0
+      10: PTEN                  65535    0
+      11: Active_PI3K_class_IA                  65535    0
+      12: PP2A                  65535    0
+      13: PHLPP                  65535    0
+      14: Ligand_RTK_1                  65535    0
+      15: RTK_group_1                  65535    0
+      16: Active_RTK_1                  65535    0
+      17: IRS1                  65535    0
+      18: IRS1_adaptor                  65535    0
+      19: Ligand_RTK_2                  65535    0
+      20: RTK_group_2                  65535    0
+      21: Active_RTK_2                  65535    0
+      22: PI3K_alfa                  65535    0
+      23: PI3K_beta                  65535    0
+      24: GF                  65535    0
+      25: GFR                  65535    0
+      26: Active_GFR                  65535    0
+      27: Grb2                  65535    0
+      28: Grb2_GFR_complex                  65535    0
+      29: SOS                  65535    0
+      30: Active_SOS                  65535    0
+      31: Ras_GDP                  65535    0
+      32: Active_Ras_GTP                  65535    0
+      33: TSC1/2_complex                  65535    0
+      34: Inactive_Ph_TSC2                  65535    0
+      35: Rheb-GTP_accumulation                  65535    0
+      36: mTORC1                  65535    0
+      37: Active_mTORC1                  65535    0
+      38: Rheb-GTP                  65535    0
+      39: _4E-BP_eIF4E_complex                  65535    0
+      40: _4E-BP_Ph                  65535    0
+      41: eIF4E                  65535    0
+      42: rProtein                  65535    0
+      43: S6K                  65535    0
+      44: S6K_Ph                  65535    0
+      45: eIF4B                  65535    0
+      46: eIF4B_Ph                  65535    0
+      47: eIF4A                  65535    0
+      48: Active_heterodimer                  65535    0
+      49: S6                  65535    0
+      50: S6_Ph                  65535    0
+      51: GSK3                  65535    0
+      52: Inactive_ph_GSK3                  65535    0
+      53: GYS                  65535    0
+      54: Suppressed_ph_GYS                  65535    0
+      55: cMYC                  65535    0
+      56: Ph_cMYC                  65535    0
+      57: cyclinD1                  65535    0
+      58: cyclinD1_accumulation                  65535    0
+      59: Ph_cyclinD1                  65535    0
+      60: cMYC_accumulation                  65535    0
+      61: p27                  65535    0
+      62: p21                  65535    0
+      63: Inactive_ph_p21                  65535    0
+      64: Inactive_ph_p27                  65535    0
+      65: CDK2                  65535    0
+      66: Mitochondrial_BAD                  65535    0
+      67: Bcl-2/X                  65535    0
+      68: Inactive_Bcl-2/X                  65535    0
+      69: Ph_BAD                  65535    0
+      70: Ph_BAD_cytosol                  65535    0
+      71: BAD_14-3-3_protein_complex                  65535    0
+      72: _14-3-3_protein                  65535    0
+      73: High_GYS_levels                  65535    0
+      74: Nuclear_FOXO                  65535    0
+      75: Ph_FOXO                  65535    0
+      76: FasL_proteins                  65535    0
+      77: FOXO-14-3-3_complex                  65535    0
+      78: Cytoplasmic_FOXO                  65535    0
+      79: BH3-only                  65535    0
+      80: G6Pase                  65535    0
+      81: PEPCK                  65535    0
+      82: Active_IKKα                  65535    0
+      83: IKKα                  65535    0
+      84: I-κB                  65535    0
+      85: Inactive_ph_I-κB                  65535    0
+      86: NF-κB                  65535    0
+      87: Inactive_NF-κB                  65535    0
+      88: Bcl-xL                  65535    0
+      89: c-Myb                  65535    0
+      90: Mdm2                  65535    0
+      91: Ph_Mdm2                  65535    0
+      92: p53                  65535    0
+      93: Ub_p53                  65535    0
+      94: Raf-1                  65535    0
+      95: Ph_Raf-1                  65535    0
+      96: Raf-1_14-3-3_complex                  65535    0
+      97: MEK                  65535    0
+      98: Ph_MEK                  65535    0
+     99: ERK                  65535    0
+     100: Ph_ERK                  65535    0
+     101: Active_Raf-1                  65535    0
+     102: Hsp90                  65535    0
+     103: TCL1                  65535    0
+     104: eNOS                  65535    0
+     105: Active_ph_eNOS                  65535    0
+     106: NO                  65535    0
+     107: BRCA1                  65535    0
+     108: S694_ph_BRCA1                  65535    0
+     109: Nuclear_ph_BRCA1                  65535    0
+     110: Casp9                  65535    0
+     111: Inactive_Casp9                  65535    0
+     112: Inactive_CDK2                  65535    0
+     113: M2698_                  65535    0
+@
+trans nr.             name priority time
+       0: PH-domain_binding                      0    0
+       1: Translocation                      0    0
+       2: Thr308_phos                      0    0
+       3: Ser473_phosphorylation                      0    0
+       4: PDK1_source                      0    0
+       5: mTORC2_source                      0    0
+       6: Thr308_phos_2                      0    0
+       7: Ser473_phosphorylation                      0    0
+       8: AKT_source                      0    0
+       9: Hydrolysis                      0    0
+      10: Pathway_inhibition_PTEN                      0    0
+      11: PTEN_source                      0    0
+      12: PIP3_synthesis_IA                      0    0
+      13: Thr308_dephosphorylation                      0    0
+      14: PP2A_source                      0    0
+      15: Thr308_dephos_2                      0    0
+      16: Ser473_dephos_2                      0    0
+      17: Ser_473_dephosphorylation                      0    0
+      18: PHLPP_source                      0    0
+      19: RTK_group_1_activation                      0    0
+      20: IRS1_recruitment                      0    0
+      21: Ligand_RTK_1_source                      0    0
+      22: RTK_group_1_source                      0    0
+      23: IRS1_source                      0    0
+      24: Ligand_RTK_2_source                      0    0
+      25: RTK_group_2_activation                      0    0
+      26: RTK_group_2_source                      0    0
+      27: alfa_p85_receptor_binding                      0    0
+      28: PI3K_alfa_source                      0    0
+      29: PI3K_beta_source                      0    0
+      30: alfa_p85_IRS1_binding                      0    0
+      31: beta_p85_IRS1_binding                      0    0
+      32: beta_p85_receptor_binding                      0    0
+      33: GF_source                      0    0
+      34: GFR_activation                      0    0
+      35: GFR_source                      0    0
+      36: Grb2_recruitment                      0    0
+      37: Grb2_source                      0    0
+      38: SOS_recruitment                      0    0
+      39: SOS_source                      0    0
+      40: Ras_GDP_source                      0    0
+      41: Ras_GDP_conversion                      0    0
+      42: PI3K_alfa_Ras_binding                      0    0
+      43: TSC2_phosphorylation                      0    0
+      44: Protein_binding                      0    0
+      45: Disrupted_colocalization                      0    0
+      46: _4E-BP_phosphorylation                      0    0
+      47: Translation                      0    0
+      48: Ribosome_biogenesis                      0    0
+      49: S6K_phosphorylation                      0    0
+      50: eIF4B_phosphorylation                      0    0
+      51: Protein_interaction                      0    0
+      52: _5'UTR_Translation                      0    0
+      53: S6_phosphorylation                      0    0
+      54: Translation                      0    0
+      55: GSK3_phosphorylation                      0    0
+      56: GYS_phosphorylation                      0    0
+      57: Disrupted_GYS_inhibition                      0    0
+      58: Glycogen_synthesis                      0    0
+      59: cMYC_phosphorylation                      0    0
+      60: cMYC_proteolysis                      0    0
+      61: Disrupted_cyclinD1_phosphorylation                      0    0
+      62: proliferation                      0    0
+      63: cyclinD1_phosphorylation                      0    0
+      64: cyclinD1_proteolysis                      0    0
+      65: Suppressed_glycogen_synthesis                      0    0
+      66: Disrupted_cMYC_phosphorylation                      0    0
+      67: p21_phosphorylation                      0    0
+      68: p27_phosphorylation                      0    0
+      69: CDK2_inhibition                      0    0
+      70: CDK2_inhibition                      0    0
+      71: Cell_cycle_progression                      0    0
+      72: Cell_cycle_progression                      0    0
+      73: proliferation                      0    0
+      74: Ribosome_biogenesis                      0    0
+      75: BAD_phosphorylation                      0    0
+      76: Protein_binding                      0    0
+      77: Apoptosis-competent_cell                      0    0
+      78: Translocation                      0    0
+      79: Protein_binding                      0    0
+      80: Cell_survival                      0    0
+      81: TSC1/2_complex_source                      0    0
+      82: Rheb-GTP_source                      0    0
+      83: mTORC1_source                      0    0
+      84: _4E-BP_eIF4E_complex_source                      0    0
+      85: _4E-BP_Ph_other_processes                      0    0
+      86: S6K_source                      0    0
+      87: S6_source                      0    0
+      88: eIF4B_source                      0    0
+      89: eIF4A_source                      0    0
+      90: GSK3_source                      0    0
+      91: cyclinD1_source                      0    0
+      92: cMyc_source                      0    0
+      93: p21_source                      0    0
+      94: p27_source                      0    0
+      95: CDK_source                      0    0
+      96: BAD_source                      0    0
+      97: Bcl-2/X_source                      0    0
+      98: _14-3-3_protein_source                      0    0
+      99: GYS_source                      0    0
+     100: FOXO_source                      0    0
+     101: FOXO_phosphorylation                      0    0
+     102: protein_binding                      0    0
+     103: FOXO_translocation                      0    0
+     104: Cell_survival                      0    0
+     105: Apoptosis                      0    0
+     106: Cell_cycle_progression                      0    0
+     107: Genes_expression                      0    0
+     108: Apoptosis                      0    0
+     109: Gluconeogenesis                      0    0
+     110: Gluconeogenesis                      0    0
+     111: Suppressed_gluconeogenesis                      0    0
+     112: IKKα_source                      0    0
+     113: IKKα_phosphorylation                      0    0
+     114: I-κB_phosphorylation                      0    0
+     115: I-κB_source                      0    0
+     116: I-κB_degradation                      0    0
+     117: NF-κB_inhibition                      0    0
+     118: NF-κB_source                      0    0
+     119: Apoptosis-competent_cell                      0    0
+     120: c-Myb_genes_expression                      0    0
+     121: Bcl-xL_genes_expression                      0    0
+     122: Cell_survival                      0    0
+     123: Cell_survival                      0    0
+     124: Mdm2_phosphorylation                      0    0
+     125: Mdm2_source                      0    0
+     126: p53_source                      0    0
+     127: Apoptosis                      0    0
+     128: Ubiquitination_of_p53                      0    0
+     129: Cell_survival                      0    0
+     130: Raf-1_source                      0    0
+     131: Raf-1_phosphorylation                      0    0
+     132: Protein_binding                      0    0
+     133: Cell_survival                      0    0
+     134: MEK_phosphorylation                      0    0
+     135: MEK_source                      0    0
+     136: ERK_phosphorylation                      0    0
+     137: ERK_source                      0    0
+     138: Raf/MEK/ERK_Pathway                      0    0
+     139: Protein_binding                      0    0
+     140: Thr308_dephos_inhibition                      0    0
+     141: Hsp90_source                      0    0
+     142: Thr308_dephos_inhib_2                      0    0
+     143: TCL1_Ser473_phos                      0    0
+     144: TCL1_source                      0    0
+     145: TCL1_Thr308_phos                      0    0
+     146: PI3K_alfa_activation                      0    0
+     147: IRS1_inhibition                      0    0
+     148: eNOS_source                      0    0
+     149: eNOS_phosphorylation                      0    0
+     150: NO_synthesis                      0    0
+     151: Angiogenesis                      0    0
+     152: BRCA1_source                      0    0
+     153: BRCA1_S694_phosphorylation                      0    0
+     154: BRCA1_translocation                      0    0
+     155: BRCA1_degradation                      0    0
+     156: DNA_repair_or_cell_cycle_arrest                      0    0
+     157: Casp9_phosphorylation                      0    0
+     158: Casp9_source                      0    0
+     159: Cell_survival                      0    0
+     160: Apoptosis                      0    0
+     161: Cell_cycle_arrest                      0    0
+     162: inhibition                      0    0
+     163: M2698__source                      0    0
+     164: inhibition                      0    0
+@
